@@ -24,13 +24,13 @@
         .nav a {
             text-decoration: none; padding: 0.75rem 2.5rem; border-radius: 10px;
             font-weight: bold; font-size: 1.05rem;
-            background: #ede7f6; color: #5b3a8e; border: 2px solid #c5b3e6;
+            background: #ece9fb; color: #4a3f8f; border: 2px solid #b7aee8;
             transition: background 0.2s;
         }
-        .nav a:hover { background: #d8c9f0; }
+        .nav a:hover { background: #ddd6f7; }
         .nav a.active {
             background: #764ba1; color: white; border-color: #764ba1;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
         }
         .input-group { margin-bottom: 1.5rem; }
         label { display: block; margin-bottom: 0.5rem; font-weight: bold; color: #555; }
@@ -95,7 +95,7 @@
                 {% if f.options %}
                 <select id="{{ f.name }}" name="{{ f.name }}">
                     {% for value, name in f.options %}
-                    <option value="{{ value }}">{{ value }} = {{ name }}</option>
+                    <option value="{{ value }}">{{ name }}</option>
                     {% endfor %}
                 </select>
                 {% else %}
@@ -182,11 +182,11 @@
 
             let inputsHtml = '';
             for (const [k, v] of formData.entries()) {
-                const sel = document.getElementById(k);
+                const el = document.getElementById(k);
                 const label = document.querySelector(`label[for="${k}"]`).textContent;
                 let display = v;
-                if (sel && sel.tagName === 'SELECT') {
-                    display = sel.options[sel.selectedIndex].text;
+                if (el && el.tagName === 'SELECT') {
+                    display = el.options[el.selectedIndex].text;
                 }
                 inputsHtml += `• ${label}: ${display}<br>`;
             }
