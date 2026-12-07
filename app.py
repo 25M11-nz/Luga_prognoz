@@ -65,3 +65,127 @@ NEVA = {
     "in_max": np.array([1231.5, 1.7, 155.0, 106.0, 2.65]),
     "w_in": np.array([
         [ 1.79457542052263, -0.505628840113912,  0.970461465396052,  0.0901429916731107, -1.44079666093521],
+        [ 3.06028051316315, -3.22843560438634,   1.52644069617032,   0.279033836343043,  -5.77794176546309],
+        [ 0.450565250786156, 1.90359445390187,  -3.15075343869501,  -0.615745629612670,  1.29049750501854],
+        [-0.161749076853818, 0.865143177938446,  0.943522735014998, -0.536279175327346,  3.98067801851864],
+        [-0.347804335299091, -0.0487501519702883, -0.473695067905281, 0.148720318791010, 1.44523760175283],
+        [-0.642279664140361, 0.684172793540762, -1.27180197447489,  -0.662189082453142,  2.45937309285337],
+        [ 3.05613208176036, -1.42045518245740,   3.20899880325838,  -0.296569635177914, -4.13651558642106],
+        [ 0.151948105673683, -1.24942781738720,  0.151503040335679,  0.162998007351236, -0.407587976531703],
+        [ 2.08020947043287, -2.28603298889098,   0.938980951892268,  0.0139967811993975, -2.18548108134509],
+        [ 2.44966738557451, -0.143884152001145,  1.93583283836636,  -0.818167663696148, -0.315133110343089],
+    ]),
+    "b_hid": np.array([
+        -0.216951844579911, -0.208131590264577, -2.38752327563050,
+         0.0955021527745782, -1.23398223219515,  0.321966058273160,
+        -0.237866261398442,  1.77346328019339,   1.40227933580463,
+         1.07855429301796,
+    ]),
+    "w_out": np.array([[
+        -1.40277388985042, 1.89781089319573, -3.00481239732373,
+         5.47073137561405, -1.34499278031406, -0.686671263798346,
+        -0.583275695599238, -6.40738225878833, 2.07720883450423,
+        -2.61818625099427,
+    ]]),
+    "b_out": np.array([0.232132560801247]),
+    "out_min": 46057.0,   # 04.02
+    "out_max": 46158.0,   # 16.05
+}
+
+MODELS = {"luga": LUGA, "neva": NEVA}
+
+
+def logistic(x):
+    if x > 100.0:
+        return 1.0
+    if x < -100.0:
+        return 0.0
+    return 1.0 / (1.0 + np.exp(-x))
+
+
+def sigmoid(z):
+    if z >= 0:
+        return 1.0 / (1.0 + np.exp(-z))
+    ez = np.exp(z)
+    return ez / (1.0 + ez)
+
+
+def run_luga(x):
+    """Луга: скрытый слой — логистическая, выход — экспоненциальная."""
+    hidden = np.array([logistic(np.sum(LUGA["w_in"][j, :] * x) + LUGA["b_hid"][j])
+                       for j in range(LUGA["w_in"].shape[0])])
+    z = np.sum(LUGA["w_out"][0, :] * hidden) + LUGA["b_out"][0]
+    out = np.array([np.exp(z)])
+    delta = 1.0 / (LUGA["out_max"] - LUGA["out_min"])
+    return (out - 0.0 + delta * LUGA["out_min"]) / delta
+
+
+def run_neva(x):
+    """Нева: скрытый слой — tanh, выход — сигмоида (PMML SANN)."""
+    hidden = np.tanh(NEVA["w_in"].dot(x) + NEVA["b_hid"])
+    z = np.sum(NEVA["w_out"][0, :] * hidden) + NEVA["b_out"][0]
+    y = sigmoid(z)
+    return NEVA["out_min"] + y * (NEVA["out_max"] - NEVA["out_min"])
+
+
+def render_model_page(key):
+    m = MODELS[key]
+    today = datetime.date.today()
+    default_year = today.year + 1 if today.month >= 10 else today.year
+    return render_template(
+        "index.html",
+        river=m["title"],
+        kind=m["kind"],
+        action=f"/predict/{key}",
+        inputs=m["inputs"],
+        ready=True,
+        default_year=default_year,
+    )
+
+
+@app.route("/")
+def index():
+    return render_model_page("luga")
+
+
+@app.route("/neva")
+def neva_page():
+    return render_model_page("neva")
+
+
+@app.route("/predict/<river>", methods=["POST"])
+def predict(river):
+    m = MODELS.get(river)
+    if m is None:
+        return jsonify({"success": False, "error": "Неизвестная река"})
+    try:
+        names = [n for n, _ in m["inputs"]]
+        values = np.array([float(request.form[n]) for n in names])
+        values[values == -9999] = 0.0  # заглушка; при необходимости замените на средние
+
+        x = (values - m["in_min"]) / (m["in_max"] - m["in_min"])
+
+        if m["kind"] == "level":
+            if river == "luga":
+                x = values.copy()
+                miss = x == -9999
+                x[miss] = LUGA["in_mean"][miss]
+            out = run_luga(x if river == "luga" else x)
+            return jsonify({"success": True,
+                            "prediction": f"{out[0]:.0f}", "unit": "см"})
+
+        serial = run_neva(x)
+        year = int(request.form.get("year", datetime.date.today().year))
+        base = datetime.date(1899, 12, 30) + datetime.timedelta(days=round(serial))
+        try:
+            d = base.replace(year=year)
+        except ValueError:  # 29 февраля в невисокосный год
+            d = datetime.date(year, 2, 28)
+        text = f"{d.day} {MONTHS_RU[d.month - 1]} {year} г."
+        return jsonify({"success": True, "prediction": text, "unit": ""})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)})
+
+
+if __name__ == "__main__":
+    app.run(debug=True, host="0.0.0.0", port=5000)
