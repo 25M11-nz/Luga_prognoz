@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Нейронная сеть — Прогнозирование: {{ river }}</title>
+    <title>{{ h1 }} — {{ river }}</title>
     <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -20,6 +20,8 @@
         h1 { text-align: center; color: #333; margin-bottom: 0.5rem; }
         .subtitle { text-align: center; color: #666; margin-bottom: 2rem; }
         h2 { color: #555; margin-bottom: 1.5rem; text-align: center; font-size: 1.3rem; }
+
+        /* Навигация всегда видна */
         .nav { display: flex; justify-content: center; gap: 1rem; margin-bottom: 2rem; }
         .nav a {
             text-decoration: none; padding: 0.75rem 2.5rem; border-radius: 10px;
@@ -31,13 +33,16 @@
             background: white; color: #764ba1;
             box-shadow: 0 4px 12px rgba(0,0,0,0.15);
         }
+
         .input-group { margin-bottom: 1.5rem; }
         label { display: block; margin-bottom: 0.5rem; font-weight: bold; color: #555; }
-        input[type="number"] {
+        input[type="number"], select {
             width: 100%; padding: 0.75rem; border: 2px solid #ddd;
             border-radius: 8px; font-size: 1rem; transition: border-color 0.3s;
+            background: white; font-family: inherit;
         }
-        input[type="number"]:focus { outline: none; border-color: #667eea; }
+        input[type="number"]:focus, select:focus { outline: none; border-color: #667eea; }
+
         button {
             background: linear-gradient(135deg, #667eea 0%, #764ba1 100%);
             color: white; padding: 1rem; border: none; border-radius: 8px;
@@ -45,6 +50,7 @@
             font-weight: bold; transition: transform 0.2s;
         }
         button:hover { transform: translateY(-2px); }
+
         .result { margin-top: 1.5rem; text-align: center; }
         .success {
             background: #d4edda; color: #155724; padding: 1.5rem;
@@ -55,6 +61,7 @@
             border-radius: 8px; border: 1px solid #f5c6cb;
         }
         .prediction-value { font-size: 2rem; font-weight: bold; margin: 0.5rem 0; }
+
         .stats-grid {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 1rem; margin-top: 1rem;
@@ -65,14 +72,17 @@
         }
         .stat-value { font-size: 1.5rem; font-weight: bold; }
         .stat-label { font-size: 0.8rem; opacity: 0.9; margin-top: 0.3rem; }
+
         .info-text {
             background: #f8f9fa; padding: 0.8rem; border-radius: 8px;
             margin-top: 1rem; text-align: center; color: #666; font-size: 0.9rem;
         }
+
         @media (max-width: 768px) {
             body { padding: 1rem; }
             .container { padding: 1rem; }
             .prediction-value { font-size: 1.5rem; }
+            .nav a { padding: 0.6rem 1.5rem; font-size: 1rem; }
         }
     </style>
 </head>
@@ -83,23 +93,24 @@
             <a href="/neva" class="{{ 'active' if river == 'Нева' else '' }}">Нева</a>
         </div>
 
-        <h1>🌊 Прогнозирование уровня воды</h1>
-        <div class="subtitle">Нейронная сеть для реки {{ river }}</div>
+        <h1>{{ h1 }}</h1>
+        <div class="subtitle">{{ subtitle }}</div>
 
         <form id="predictionForm" action="{{ action }}" method="post">
-            {% for name, label in inputs %}
+            {% for f in fields %}
             <div class="input-group">
-                <label for="{{ name }}">{{ label }}:</label>
-                <input type="number" id="{{ name }}" name="{{ name }}" step="any" required>
+                <label for="{{ f.name }}">{{ f.label }}:</label>
+                {% if f.options %}
+                <select id="{{ f.name }}" name="{{ f.name }}" required>
+                    {% for value, name in f.options %}
+                    <option value="{{ value }}">{{ value }} = {{ name }}</option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                <input type="number" id="{{ f.name }}" name="{{ f.name }}" step="any" required>
+                {% endif %}
             </div>
             {% endfor %}
-
-            {% if kind == 'date' %}
-            <div class="input-group">
-                <label for="year">📅 Год прогноза:</label>
-                <input type="number" id="year" name="year" value="{{ default_year }}" min="1990" max="2100">
-            </div>
-            {% endif %}
 
             <button type="submit">🔮 Рассчитать прогноз</button>
         </form>
@@ -179,9 +190,12 @@
 
             let inputsHtml = '';
             for (const [k, v] of formData.entries()) {
-                if (k !== 'year') {
-                    const label = document.querySelector(`label[for="${k}"]`).textContent;
-                    inputsHtml += `• ${label}: ${v}<br>`;
+                const el = document.querySelector(`#${k}`);
+                if (el && el.tagName === 'SELECT') {
+                    inputsHtml += `• ${el.previousElementSibling.textContent}: ${el.options[el.selectedIndex].textContent}<br>`;
+                } else {
+                    const label = document.querySelector(`label[for="${k}"]`);
+                    inputsHtml += `• ${label ? label.textContent : k}: ${v}<br>`;
                 }
             }
 
