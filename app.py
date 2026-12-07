@@ -177,8 +177,17 @@ def predict(river):
                             "prediction": f"{out:.0f}", "unit": "см"})
 
         serial = run_neva(x)
-        base = datetime.date(1899, 12, 30) + datetime.timedelta(days=round(serial))
-        text = f"{base.day} {MONTHS_RU[base.month - 1]}"
+        # Серийный номер привязан к 2026 году (рамка обучающей выборки).
+        # День и месяц берём из этой рамки, год подставляем по текущему сезону:
+        # прогноз, сделанный с сентября по декабрь, относится к весне следующего года.
+        base = datetime.date(1899, 12, 30) + datetime.timedelta(days=int(serial))
+        today = datetime.date.today()
+        season_year = today.year + 1 if today.month >= 9 else today.year
+        try:
+            d = base.replace(year=season_year)
+        except ValueError:  # 29 февраля в невисокосный сезонный год
+            d = datetime.date(season_year, 2, 28)
+        text = f"{d.day} {MONTHS_RU[d.month - 1]} {season_year} г."
         return jsonify({"success": True, "prediction": text, "unit": ""})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)})
